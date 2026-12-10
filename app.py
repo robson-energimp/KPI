@@ -344,7 +344,16 @@ def filtrar_dados_por_periodo(df_completo, dt_ini, dt_fim):
     if df_filtrado.empty:
         return df_filtrado, pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
 
-    ativ_t, ativ_a, ativ_av = processar_atividades(df_filtrado)
+    # Atividades em turbina: processar a base COMPLETA para montar os ciclos de
+    # 5 OS corretamente e só então filtrar pela data de conclusão (última OS).
+    # Assim uma inspeção iniciada antes do período não é recontada.
+    ativ_t, _, _ = processar_atividades(df)
+    if not ativ_t.empty:
+        datas_conc = ativ_t['data_inicio_exec'].dt.date
+        ativ_t = ativ_t[(datas_conc >= dt_ini) & (datas_conc <= dt_fim)].reset_index(drop=True)
+
+    # Auditorias e avaliações continuam por OS executada no período
+    _, ativ_a, ativ_av = processar_atividades(df_filtrado)
     return df_filtrado, ativ_t, ativ_a, ativ_av
 
 
@@ -516,8 +525,10 @@ with tab1:
         <div style="background:#f0f4ff;border-left:4px solid #0D1B3E;border-radius:10px;
                     padding:10px 16px;margin-bottom:16px;font-size:0.83rem;color:#3d4f6e;">
             <strong>📌 Definição de Atividade em Turbina:</strong>
-            Combinação única de <em>Regional + Data + Aerogerador + Tipo de Serviço</em>.
-            Uma mesma turbina pode gerar múltiplas atividades se recebeu tipos distintos de serviço.
+            Nas inspeções por componente, <em>5 OS na mesma turbina e no mesmo tipo de serviço</em>
+            (Conversor, Gerador, Nacelle, Sistema Pitch e Torre) = <strong>1 atividade</strong>,
+            mesmo que executadas em dias diferentes. Conjuntos incompletos contam como 1 atividade.
+            A atividade entra na semana da última OS (conclusão).
             A coluna <em>OS Total</em> mostra a contagem bruta de Ordens de Serviço no EQM.
         </div>
         """, unsafe_allow_html=True)
@@ -525,7 +536,7 @@ with tab1:
         # KPIs — Linha 1
         render_kpi_cards([
             ("Atividades em Turbinas", total_ativ, "",
-             f"{len(semanas)} sem. | 1 ativ = turbina+tipo+data"),
+             f"{len(semanas)} sem. | 1 ativ = 5 OS na turbina"),
             ("Máquinas Distintas", total_maq, "cyan",
              f"{total_parques} parques | {cobertura_geral}% do universo"),
             ("Ferramentas Auditadas", total_ferr, "green", "Auditorias MPP6"),

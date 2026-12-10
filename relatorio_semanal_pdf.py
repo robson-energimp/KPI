@@ -136,14 +136,9 @@ df_turbinas = df[~df['eh_auditoria'] & ~df['eh_avaliacao']].copy()
 df_auditorias = df[df['eh_auditoria']].copy()
 
 # --- ATIVIDADES EM TURBINAS ---
-ativ_turbinas = df_turbinas.groupby(
-    ['grupo_equipe', 'data_inicio_exec', 'aerogerador', 'parque',
-     'desc_esquema', 'ano_semana', 'semana_num', 'periodo_semana'],
-    dropna=False
-).agg(
-    qtd_os=('quantidade', 'sum'),
-    componentes=('desc_especie', lambda x: ', '.join(sorted(x.unique())))
-).reset_index()
+# Mesma regra do dashboard: 5 OS de componentes na turbina = 1 atividade
+from backend import _agrupar_atividades_turbina
+ativ_turbinas = _agrupar_atividades_turbina(df_turbinas)
 
 # --- AUDITORIAS DE FERRAMENTAS (agrupadas por regional, nao por maquina) ---
 ativ_auditorias = df_auditorias.groupby(

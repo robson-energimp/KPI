@@ -53,6 +53,12 @@ TODOS_PARQUES = sorted(PARQUES_INFO.keys())
 
 AUDITORIA_KEYWORDS = ['AUDITORIA']
 
+# Componentes que formam uma inspeção completa de turbina.
+# Regra de negócio: 5 OS (uma por componente) na mesma turbina e do mesmo
+# tipo de esquema = 1 atividade. Conjuntos incompletos também contam 1.
+COMPONENTES_WTG = {'CONVERSOR', 'GERADOR', 'NACELLE', 'SISTEMA PITCH', 'TORRE WTG'}
+OS_POR_ATIVIDADE = len(COMPONENTES_WTG)
+
 CORES_REGIONAL = {
     'AGD': '#1565C0',
     'CE':  '#E65100',
@@ -193,16 +199,117 @@ def processar_dados_qualidade(df_raw):
     return tabela
 
 
+def _adicionar_campos_semana(df, col_data='data_inicio_exec'):
+    """Deriva semana_num, ano_semana e periodo_semana a partir de col_data."""
+    datas = df[col_data]
+    iso = datas.dt.isocalendar()
+    df['semana_num'] = iso.week.astype(int)
+    df['ano_semana'] = iso.year.astype(str) + '-S' + df['semana_num'].astype(str).str.zfill(2)
+    inicio = datas.dt.normalize() - pd.to_timedelta(datas.dt.dayofweek, unit='D')
+    fim = inicio + pd.Timedelta(days=6)
+    df['periodo_semana'] = inicio.dt.strftime('%d/%m') + ' a ' + fim.dt.strftime('%d/%m/%Y')
+    return df
+
+
+def _atribuir_ciclos(df_comp):
+    """
+    Numera os ciclos de inspeção de cada (aerogerador, desc_esquema).
+
+    As OS são percorridas em ordem cronológica; um novo ciclo começa quando
+    um componente se repete ou quando o ciclo atual já tem OS_POR_ATIVIDADE
+    componentes. Ex.: MPP1 (semestral) com 10 OS na turbina = 2 ciclos.
+    """
+    df_comp = df_comp.sort_values(
+        ['aerogerador', 'desc_esquema', 'data_inicio_exec', 'especie_norm']
+    ).copy()
+    ciclos = []
+    chave_atual, ciclo, vistos = None, 0, set()
+    for chave, especie in zip(
+        zip(df_comp['aerogerador'], df_comp['desc_esquema']), df_comp['especie_norm']
+    ):
+        if chave != chave_atual:
+            chave_atual, ciclo, vistos = chave, 1, set()
+        elif especie in vistos or len(vistos) >= OS_POR_ATIVIDADE:
+            ciclo, vistos = ciclo + 1, set()
+        vistos.add(especie)
+        ciclos.append(ciclo)
+    df_comp['ciclo'] = ciclos
+    return df_comp
+
+
+def _agrupar_atividades_turbina(df_turbinas):
+    """
+    Converte OS de turbina em atividades.
+
+    - Tipos de inspeção por componente (Conversor, Gerador, Nacelle,
+      Sistema Pitch, Torre WTG): cada ciclo de até 5 OS = 1 atividade,
+      completo ou não. A data da atividade (data_inicio_exec) é a da
+      ÚLTIMA OS do ciclo (conclusão); data_primeira_os guarda o início.
+    - Demais tipos (APR, ensaio, etc.): 1 atividade por
+      turbina + tipo + data/hora de execução (comportamento anterior).
+    """
+    df_turbinas = df_turbinas.copy()
+    df_turbinas['especie_norm'] = df_turbinas['desc_especie'].astype(str).str.upper().str.strip()
+    eh_comp = df_turbinas['especie_norm'].isin(COMPONENTES_WTG)
+
+    partes = []
+
+    df_comp = df_turbinas[eh_comp]
+    if not df_comp.empty:
+        df_comp = _atribuir_ciclos(df_comp)
+        ativ_comp = df_comp.groupby(
+            ['aerogerador', 'parque', 'desc_esquema', 'ciclo'], dropna=False
+        ).agg(
+            grupo_equipe=('grupo_equipe', 'last'),
+            data_primeira_os=('data_inicio_exec', 'min'),
+            data_inicio_exec=('data_inicio_exec', 'max'),
+            qtd_os=('quantidade', 'sum'),
+            qtd_componentes=('especie_norm', 'nunique'),
+            componentes=('desc_especie', lambda x: ', '.join(sorted(x.unique()))),
+        ).reset_index()
+        ativ_comp['status'] = np.where(
+            ativ_comp['qtd_componentes'] >= OS_POR_ATIVIDADE, 'Completa', 'Incompleta'
+        )
+        partes.append(ativ_comp.drop(columns='ciclo'))
+
+    df_outros = df_turbinas[~eh_comp]
+    if not df_outros.empty:
+        ativ_outros = df_outros.groupby(
+            ['grupo_equipe', 'data_inicio_exec', 'aerogerador', 'parque', 'desc_esquema'],
+            dropna=False
+        ).agg(
+            qtd_os=('quantidade', 'sum'),
+            qtd_componentes=('especie_norm', 'nunique'),
+            componentes=('desc_especie', lambda x: ', '.join(sorted(x.unique()))),
+        ).reset_index()
+        ativ_outros['data_primeira_os'] = ativ_outros['data_inicio_exec']
+        ativ_outros['status'] = 'N/A'
+        partes.append(ativ_outros)
+
+    ativ = pd.concat(partes, ignore_index=True)
+    ativ = _adicionar_campos_semana(ativ)
+    colunas = ['grupo_equipe', 'data_inicio_exec', 'data_primeira_os', 'aerogerador', 'parque',
+               'desc_esquema', 'ano_semana', 'semana_num', 'periodo_semana',
+               'qtd_os', 'qtd_componentes', 'status', 'componentes']
+    return ativ[colunas].sort_values(['data_inicio_exec', 'aerogerador']).reset_index(drop=True)
+
+
 def processar_atividades(df):
     """
     Processa dados em atividades semanais.
     Retorna (ativ_turbinas, ativ_auditorias, ativ_avaliacoes).
 
     Definição de Atividade em Turbina:
-        Combinação única de Regional + Data + Aerogerador + Tipo de Atividade.
-        Uma mesma turbina pode gerar múltiplas atividades se houver tipos distintos
-        no mesmo dia. Múltiplas OS do mesmo tipo são colapsadas em 1 atividade
-        (coluna qtd_os acumula a contagem bruta de OS).
+        Inspeções por componente: 5 OS (Conversor, Gerador, Nacelle,
+        Sistema Pitch, Torre WTG) na mesma turbina e no mesmo tipo de
+        esquema = 1 atividade, mesmo que executadas em dias diferentes.
+        Conjuntos incompletos contam como 1 atividade (status 'Incompleta').
+        A atividade é contabilizada na semana da última OS (conclusão).
+        Demais tipos: 1 atividade por turbina + tipo + data/hora.
+
+    IMPORTANTE: passe a base completa (não filtrada por período) e filtre
+    ativ_turbinas depois pela data_inicio_exec; caso contrário, um ciclo
+    iniciado antes do período seria contado como uma atividade nova.
     """
     df = df.copy()
     df['data_inicio_exec'] = pd.to_datetime(df['data_inicio_exec'])
@@ -210,11 +317,7 @@ def processar_atividades(df):
         df['data_fim_exec'] = pd.to_datetime(df['data_fim_exec'])
 
     df['parque'] = df['aerogerador'].str[:3]
-    df['semana_num'] = df['data_inicio_exec'].dt.isocalendar().week.astype(int)
-    df['ano_semana'] = df['data_inicio_exec'].dt.strftime('%Y') + '-S' + df['semana_num'].astype(str).str.zfill(2)
-    df['inicio_semana'] = df['data_inicio_exec'] - pd.to_timedelta(df['data_inicio_exec'].dt.dayofweek, unit='D')
-    df['fim_semana'] = df['inicio_semana'] + pd.Timedelta(days=6)
-    df['periodo_semana'] = df['inicio_semana'].dt.strftime('%d/%m') + ' a ' + df['fim_semana'].dt.strftime('%d/%m/%Y')
+    df = _adicionar_campos_semana(df)
 
     def eh_auditoria(desc):
         if pd.isna(desc):
@@ -230,14 +333,7 @@ def processar_atividades(df):
 
     # Agrupar atividades em turbinas
     if not df_turbinas.empty:
-        ativ_turbinas = df_turbinas.groupby(
-            ['grupo_equipe', 'data_inicio_exec', 'aerogerador', 'parque',
-             'desc_esquema', 'ano_semana', 'semana_num', 'periodo_semana'],
-            dropna=False
-        ).agg(
-            qtd_os=('quantidade', 'sum'),
-            componentes=('desc_especie', lambda x: ', '.join(sorted(x.unique())))
-        ).reset_index()
+        ativ_turbinas = _agrupar_atividades_turbina(df_turbinas)
     else:
         ativ_turbinas = pd.DataFrame()
 

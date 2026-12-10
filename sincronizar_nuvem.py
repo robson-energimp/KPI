@@ -4,6 +4,7 @@ import subprocess
 import datetime
 import psycopg2
 import pandas as pd
+from backend import processar_atividades
 
 # =============================================================================
 # SINCRONIZAR COM A NUVEM (STREAMLIT CLOUD)
@@ -32,6 +33,40 @@ def equipe_grupo(cod_equipe):
     elif 'BJS' in cod: return 'BJS'
     elif 'AGD' in cod: return 'AGD'
     else: return 'OUTROS'
+
+NOMES_MES = {1:'Jan',2:'Fev',3:'Mar',4:'Abr',5:'Mai',6:'Jun',
+             7:'Jul',8:'Ago',9:'Set',10:'Out',11:'Nov',12:'Dez'}
+
+
+def imprimir_resumo_atividades(tabela):
+    """Mostra OS e ATIVIDADES (regra 5 OS = 1 atividade) por mês e por tipo."""
+    ativ, _, _ = processar_atividades(tabela)
+    if ativ.empty:
+        print("   Nenhuma atividade em turbina encontrada.")
+        return
+
+    datas_os = pd.to_datetime(tabela['data_inicio_exec'])
+    os_mes = tabela.groupby(datas_os.dt.month)['quantidade'].sum()
+    ativ_mes = ativ.groupby(ativ['data_inicio_exec'].dt.month).size()
+
+    print("   Distribuição por mês (atividade contada no mês da conclusão):")
+    for mes in sorted(set(os_mes.index) | set(ativ_mes.index)):
+        print(f"     {NOMES_MES.get(mes, mes)}: {int(ativ_mes.get(mes, 0)):4d} atividades "
+              f"| {int(os_mes.get(mes, 0)):4d} OS")
+
+    print("   Atividades em turbinas por tipo:")
+    por_tipo = ativ.groupby('desc_esquema').agg(
+        atividades=('aerogerador', 'size'),
+        completas=('status', lambda s: (s == 'Completa').sum()),
+        incompletas=('status', lambda s: (s == 'Incompleta').sum()),
+        os=('qtd_os', 'sum'),
+    ).sort_values('atividades', ascending=False)
+    for tipo, r in por_tipo.iterrows():
+        detalhe = (f" ({r.completas} completas + {r.incompletas} incompletas)"
+                   if r.completas or r.incompletas else "")
+        print(f"     {tipo[:45]:45s} {int(r.atividades):4d} atividades{detalhe} | {int(r.os)} OS")
+    print(f"   TOTAL: {len(ativ)} atividades em turbinas")
+
 
 def atualizar_dados():
     t_inicial = '2026-01-01'
@@ -106,14 +141,9 @@ def atualizar_dados():
 
         print(f"Sucesso: Arquivos atualizados! ({len(tabela)} registros)")
 
-        # Mostrar distribuição por mês para diagnóstico visual
-        tabela['data_inicio_exec'] = pd.to_datetime(tabela['data_inicio_exec'])
-        por_mes = tabela.groupby(tabela['data_inicio_exec'].dt.month)['quantidade'].sum()
-        nomes_mes = {1:'Jan',2:'Fev',3:'Mar',4:'Abr',5:'Mai',6:'Jun',
-                     7:'Jul',8:'Ago',9:'Set',10:'Out',11:'Nov',12:'Dez'}
-        print("   Distribuição por mês:")
-        for mes, qtd in por_mes.items():
-            print(f"     {nomes_mes.get(mes, mes)}: {int(qtd)} atividades")
+        # Resumo usando a MESMA regra do dashboard (backend.processar_atividades):
+        # 5 OS de componentes na mesma turbina/tipo = 1 atividade.
+        imprimir_resumo_atividades(tabela)
 
         return True
 

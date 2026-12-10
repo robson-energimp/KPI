@@ -1,7 +1,8 @@
 # =============================================================================
 # ANÁLISE DE ATIVIDADES DA EQUIPE DE QUALIDADE - AEROGERADORES
 # =============================================================================
-# Uma ATIVIDADE = 1 inspeção completa em um aerogerador (contém ~6 OS).
+# Uma ATIVIDADE = 5 OS de componentes no mesmo aerogerador e mesmo tipo
+# (regra centralizada em backend._agrupar_atividades_turbina).
 # As atividades são separadas por tipo usando desc_esquema diretamente.
 # =============================================================================
 
@@ -81,29 +82,36 @@ OS_avaliacoes = OS_QLW_unico[OS_QLW_unico['eh_avaliacao']].copy()
 # Tipo da atividade = desc_esquema diretamente (sem mapeamento manual)
 OS_principais['tipo_atividade'] = OS_principais['desc_esquema']
 
-# Agrupar OS em ATIVIDADES:
-# Chave: grupo_equipe + data + aerogerador + tipo_atividade
-atividades = OS_principais.groupby(
-    ['grupo_equipe', 'data_atividade', 'aerogerador', 'parque', 'tipo_atividade'],
-    dropna=False
-).agg(
-    qtd_os=('cod_os', 'nunique'),
-    componentes=('desc_especie', lambda x: ', '.join(sorted(x.unique()))),
-    cod_esquema=('cod_esquema', 'first'),
-    inicio=('data_inicio_exec', 'min'),
-    fim=('data_fim_exec', 'max')
-).reset_index()
+# Agrupar OS em ATIVIDADES com a MESMA regra do dashboard (backend.py):
+# 5 OS de componentes (Conversor, Gerador, Nacelle, Pitch, Torre) na mesma
+# turbina e mesmo tipo = 1 atividade, mesmo em dias diferentes.
+# Conjuntos incompletos contam 1. Data da atividade = data da última OS.
+from backend import _agrupar_atividades_turbina
 
-# Verificar se teve Avaliação de Equipe associada
-avaliacoes_resumo = OS_avaliacoes.groupby(
-    ['data_atividade', 'aerogerador'],
-    dropna=False
-).agg(teve_avaliacao=('cod_os', 'nunique')).reset_index()
+_base = OS_principais.copy()
+_base['data_inicio_exec'] = pd.to_datetime(_base['data_inicio_exec'])
+_base['quantidade'] = 1  # OS_QLW_unico já tem 1 linha por cod_os
+atividades = _agrupar_atividades_turbina(_base)
 
-atividades = atividades.merge(
-    avaliacoes_resumo, on=['data_atividade', 'aerogerador'], how='left'
-)
-atividades['teve_avaliacao'] = atividades['teve_avaliacao'].fillna(0).astype(int)
+atividades['tipo_atividade'] = atividades['desc_esquema']
+atividades['data_atividade'] = atividades['data_inicio_exec'].dt.date
+atividades['inicio'] = atividades['data_primeira_os']
+atividades['fim'] = atividades['data_inicio_exec']
+_mapa_cod = OS_principais.drop_duplicates('desc_esquema').set_index('desc_esquema')['cod_esquema']
+atividades['cod_esquema'] = atividades['desc_esquema'].map(_mapa_cod)
+
+# Verificar se teve Avaliação de Equipe na turbina durante a atividade
+# (entre o dia da primeira e o da última OS do ciclo)
+_aval = OS_avaliacoes[['aerogerador', 'data_atividade', 'cod_os']].copy()
+_aval['data_atividade'] = pd.to_datetime(_aval['data_atividade'])
+
+def _contar_avaliacoes(row):
+    d = _aval[_aval['aerogerador'] == row['aerogerador']]
+    ini = pd.Timestamp(row['inicio']).normalize()
+    fim = pd.Timestamp(row['fim']).normalize()
+    return d[(d['data_atividade'] >= ini) & (d['data_atividade'] <= fim)]['cod_os'].nunique()
+
+atividades['teve_avaliacao'] = atividades.apply(_contar_avaliacoes, axis=1).astype(int)
 atividades['com_avaliacao'] = atividades['teve_avaliacao'].apply(lambda x: 'Sim' if x > 0 else 'Não')
 atividades['qtd_os_total'] = atividades['qtd_os'] + atividades['teve_avaliacao']
 
@@ -219,7 +227,7 @@ CORES_REGIONAL = {
 
 # Gerar paleta de cores dinâmica para os tipos de atividade
 tipos_unicos = sorted(atividades['tipo_atividade'].unique())
-cmap = cm.get_cmap('tab20', len(tipos_unicos))
+cmap = plt.get_cmap('tab20', len(tipos_unicos))
 CORES_TIPO = {tipo: cmap(i) for i, tipo in enumerate(tipos_unicos)}
 
 # --- GRÁFICO 1: Barras por Regional, empilhadas por Tipo ---
@@ -370,8 +378,16 @@ with pd.ExcelWriter('relatorio_atividades_qualidade.xlsx', engine='openpyxl') as
     )
     
     # Uma aba para CADA tipo de atividade
+    abas_usadas = set()
     for tipo in sorted(atividades_export['Tipo de Atividade'].unique()):
         nome_aba = re.sub(r'[\\/*?:\[\]<>]', '', tipo)[:31]  # Remove caracteres inválidos e limita a 31
+        # Nomes longos podem colidir após o corte (ex.: Preventiva Anual × Semi Anual)
+        n = 2
+        while nome_aba.upper() in abas_usadas:
+            sufixo = f' ({n})'
+            nome_aba = re.sub(r'[\\/*?:\[\]<>]', '', tipo)[:31 - len(sufixo)] + sufixo
+            n += 1
+        abas_usadas.add(nome_aba.upper())
         df_tipo = atividades_export[atividades_export['Tipo de Atividade'] == tipo]
         df_tipo.sort_values('Data').to_excel(writer, sheet_name=nome_aba, index=False)
     
