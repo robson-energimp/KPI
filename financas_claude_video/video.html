@@ -152,7 +152,7 @@
   .cta-big{font-size:110px;font-weight:950;line-height:1;letter-spacing:-3px}
   .comment{margin-top:60px;display:flex;align-items:center;gap:26px;background:#fff;color:#111;border-radius:60px;padding:26px 36px;width:880px;box-shadow:0 30px 70px #0009}
   .comment .av{width:80px;height:80px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--gold))}
-  .comment .tx{font-size:44px;font-weight:800}
+  .comment .tx{font-size:42px;font-weight:800}
   .btns{display:flex;gap:30px;margin-top:60px}
   .btn{flex:1;border-radius:34px;padding:34px;text-align:center;font-size:36px;font-weight:850;background:var(--card);border:2px solid var(--line)}
   .btn .ic{font-size:80px;display:block;margin-bottom:10px}
@@ -331,14 +331,14 @@
 
   <!-- S9 CTA 80-88 -->
   <section class="scene" data-s="80" data-e="88">
-    <div class="cta-big a zoom" style="--d:80.1s">Quer o<br><span class="acc">passo a passo?</span></div>
+    <div class="cta-big a zoom" style="--d:80.1s">Suas finanças,<br><span class="acc">num lugar só.</span></div>
     <div class="comment a up" style="--d:81.0s"><div class="av"></div><div class="tx" id="cmt"></div></div>
     <div class="btns">
       <div class="btn a pop" style="--d:83.6s"><span class="ic">🔖</span>Salva pra montar o seu</div>
       <div class="btn a pop" style="--d:84.2s"><span class="ic">📤</span>Manda pra quem tem 5 apps de banco</div>
     </div>
-    <div class="tap" style="left:230px;top:1290px;animation:tap .9s 84.9s both"></div>
-    <div class="tap" style="left:700px;top:1290px;animation:tap .9s 85.9s both"></div>
+    <div class="tap" style="left:245px;top:790px;animation:tap .9s 84.9s both"></div>
+    <div class="tap" style="left:730px;top:790px;animation:tap .9s 85.9s both"></div>
   </section>
 
   <div id="cap"></div>
@@ -366,7 +366,7 @@ const caps=[
  [62.0,66.5,'Nuvem: roda com o <em>PC desligado</em>.'],
  [66.5,71.0,'Windows: arquivos locais, mas o <em>PC ligado</em>.'],
  [71.0,80.0,'Resultado: <em>tudo numa tela</em>, atualizado todo dia.'],
- [80.0,88.0,'Comenta <em>PLUGGY</em> que eu te mando o passo a passo.'],
+ [80.0,88.0,'Menos apps abertos. <em>Mais clareza</em> sobre o seu dinheiro.'],
 ];
 const ease=x=>1-Math.pow(1-Math.min(Math.max(x,0),1),3);
 const brl=v=>'R$ '+Math.round(v).toLocaleString('pt-BR');
@@ -401,7 +401,7 @@ window.seek=function(t){
   // S8 total
   total.textContent=brl(48732*ease((t-72)/2));
   // S9 comment typing
-  const c='PLUGGY'; cmt.textContent=c.slice(0,Math.floor(Math.max(0,t-81.8)*5)) + (t>81 && t<83.5 && Math.floor(t*2)%2? '|':'');
+  const c='Sem abrir 5 apps 😉'; cmt.textContent=c.slice(0,Math.floor(Math.max(0,t-81.8)*5)) + (t>81 && t<83.5 && Math.floor(t*2)%2? '|':'');
   // captions
   const cp=caps.find(c=>t>=c[0]&&t<c[1]); document.getElementById('cap').innerHTML=cp?'<span>'+cp[2]+'</span>':'';
 };

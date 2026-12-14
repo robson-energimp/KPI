@@ -48,9 +48,9 @@
 **Na tela:** o dashboard com o total subindo, as barras por conta e a rosca de gastos.
 > "O resultado é esse: patrimônio consolidado, cada conta, gastos do mês. Tudo numa tela, todo dia de manhã."
 
-### B9 · 1:20 – 1:28 · CTA
-**Na tela:** o comentário "PLUGGY" sendo digitado e os botões Salvar e Enviar.
-> "Quer o passo a passo? Comenta PLUGGY aqui embaixo que eu te mando. Salva pra montar o seu e manda pra aquele amigo que tem cinco apps de banco."
+### B9 · 1:20 – 1:28 · FECHAMENTO
+**Na tela:** "Suas finanças, num lugar só.", a frase "Sem abrir 5 apps" sendo digitada e os botões Salvar e Enviar.
+> "Suas finanças num lugar só, sem precisar abrir cinco apps. Se curtiu a ideia, salva pra montar o seu e manda pra aquele amigo que vive pulando de app em app."
 
 ---
 
@@ -60,14 +60,14 @@ Agora o Claude sincroniza tudo pelo Open Finance (via Pluggy) e me entrega um da
 
 🔒 Consentimento revogável · somente leitura · chaves guardadas como segredo · dashboard privado
 
-💬 Comenta **PLUGGY** que eu te mando o passo a passo.
 🔖 Salva pra montar o seu.
+📤 Manda pra quem vive pulando de app de banco em app de banco.
 
 #OpenFinance #FinançasPessoais #ClaudeAI #InteligenciaArtificial #Automação #Pluggy #ControleFinanceiro
 
 ## Ideias de interação no Instagram
 - **Stories, antes do Reels:** use a figurinha de enquete "Quantos apps de banco você usa? 1–2 / 3+". É a mesma pergunta da cena 1.
-- **Fixe o 1º comentário:** "Comenta PLUGGY 👇 que eu mando o passo a passo".
+- **Fixe o 1º comentário com uma pergunta aberta:** "E você, como acompanha suas contas hoje: app por app ou planilha?". Isso gera conversa sem soar como venda.
 - **Capa do Reels:** use o frame do dashboard (0:75), que é o que mais chama atenção no feed.
 - **Trilha:** coloque uma música instrumental baixa (−18 dB) por baixo da voz, pela biblioteca do próprio Instagram.
 
