@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Claude + Open Finance — Reels</title>
+<style>
+  :root{
+    --bg:#0E1220; --bg2:#151B2E; --card:#1B2238; --line:#2A3352;
+    --ink:#F4F1EA; --muted:#A9B0C6; --accent:#E07A55; --ok:#3CCB8B; --no:#F0596B; --blue:#6EA8FF; --gold:#F2C14E;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1080px;height:1920px;overflow:hidden;background:var(--bg);font-family:Inter,"Noto Color Emoji",sans-serif;color:var(--ink)}
+  #stage{position:relative;width:1080px;height:1920px;overflow:hidden;
+    background:radial-gradient(1200px 900px at 85% -10%, #2A1E2B 0%, transparent 60%),
+               radial-gradient(1000px 900px at -10% 110%, #14284A 0%, transparent 60%), var(--bg);}
+  .grid{position:absolute;inset:0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+    background-size:90px 90px;opacity:.18;animation:pan 40s linear infinite}
+  @keyframes pan{to{background-position:0 900px}}
+
+  /* top bar */
+  #top{position:absolute;top:70px;left:60px;right:60px;z-index:50}
+  #bar{height:8px;border-radius:8px;background:#ffffff22;overflow:hidden}
+  #barFill{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--gold))}
+  #chip{margin-top:26px;display:inline-flex;gap:14px;align-items:center;font-weight:700;font-size:30px;padding:12px 24px;border-radius:40px;background:#ffffff12;border:1px solid #ffffff22}
+  #chip .dot{width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 0 18px var(--accent)}
+  #counter{position:absolute;right:0;top:34px;font-size:26px;color:var(--muted);font-weight:600}
+
+  .scene{position:absolute;inset:0;padding:250px 70px 380px;opacity:0;visibility:hidden}
+  h1{font-size:92px;line-height:1.02;font-weight:900;letter-spacing:-2px}
+  h2{font-size:70px;line-height:1.05;font-weight:850;letter-spacing:-1.5px}
+  .muted{color:var(--muted)}
+  .acc{color:var(--accent)} .ok{color:var(--ok)} .gold{color:var(--gold)} .blue{color:var(--blue)}
+  .hl{background:linear-gradient(180deg,transparent 58%,#E07A5588 58%);padding:0 6px}
+
+  /* animation helpers: delays are ABSOLUTE timeline seconds */
+  .a{animation-delay:var(--d,0s);animation-fill-mode:both;animation-duration:.7s;animation-timing-function:cubic-bezier(.2,.9,.25,1.2)}
+  .pop{animation-name:pop}
+  .up{animation-name:up}
+  .left{animation-name:left}
+  .right{animation-name:right}
+  .fade{animation-name:fade}
+  .zoom{animation-name:zoom}
+  @keyframes pop{0%{opacity:0;transform:scale(.4)}70%{opacity:1;transform:scale(1.06)}100%{opacity:1;transform:scale(1)}}
+  @keyframes up{0%{opacity:0;transform:translateY(80px)}100%{opacity:1;transform:none}}
+  @keyframes left{0%{opacity:0;transform:translateX(-160px)}100%{opacity:1;transform:none}}
+  @keyframes right{0%{opacity:0;transform:translateX(160px)}100%{opacity:1;transform:none}}
+  @keyframes fade{0%{opacity:0}100%{opacity:1}}
+  @keyframes zoom{0%{opacity:0;transform:scale(2.2)}100%{opacity:1;transform:scale(1)}}
+  @keyframes floaty{0%,100%{transform:translateY(0) rotate(var(--r,0deg))}50%{transform:translateY(-22px) rotate(calc(var(--r,0deg) * -1))}}
+  @keyframes shake{0%,100%{transform:rotate(0)}20%{transform:rotate(-10deg)}40%{transform:rotate(9deg)}60%{transform:rotate(-6deg)}80%{transform:rotate(4deg)}}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 #E07A5599}50%{box-shadow:0 0 0 26px #E07A5500}}
+  @keyframes travel{0%{top:-10px;opacity:0}15%{opacity:1}85%{opacity:1}100%{top:100%;opacity:0}}
+  @keyframes draw{to{stroke-dashoffset:0}}
+  @keyframes blink{50%{opacity:0}}
+
+  /* S1 */
+  .tiles{position:relative;height:520px;margin-top:20px}
+  .tile{position:absolute;width:210px;height:210px;border-radius:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+        font-weight:800;font-size:32px;box-shadow:0 30px 60px #0008;}
+  .tile .ic{font-size:78px;line-height:1}
+  .tile .in{animation:floaty 3s ease-in-out infinite;width:100%;height:100%;border-radius:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:inherit}
+  .poll{margin-top:30px;background:#fff;color:#111;border-radius:34px;padding:30px 34px;width:760px;box-shadow:0 30px 70px #0009}
+  .poll .q{font-size:36px;font-weight:850;text-align:center;margin-bottom:22px}
+  .poll .opts{display:flex;gap:20px}
+  .poll .o{flex:1;text-align:center;font-weight:800;font-size:38px;padding:22px;border-radius:22px;background:#EFEFF4;position:relative;overflow:hidden}
+  .poll .o .f{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#E07A55,#F2C14E);opacity:.85;width:0}
+  .poll .o span{position:relative}
+
+  /* S2 */
+  .merge{position:relative;height:760px;margin-top:40px}
+  .mini{position:absolute;width:150px;height:150px;border-radius:38px;display:flex;align-items:center;justify-content:center;font-size:70px}
+  .hub{position:absolute;left:50%;top:50%;width:520px;height:360px;margin:-180px 0 0 -260px;border-radius:44px;background:linear-gradient(160deg,#232C4A,#171D33);border:2px solid #E07A5577;
+       display:flex;flex-direction:column;justify-content:center;padding:44px;gap:16px}
+  .hub .lbl{font-size:30px;color:var(--muted);font-weight:600}
+  .hub .val{font-size:78px;font-weight:900}
+  .bars{display:flex;gap:14px;align-items:flex-end;height:80px}
+  .bars i{flex:1;border-radius:10px;background:var(--accent);transform-origin:bottom}
+  @keyframes grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+
+  /* S3 */
+  .cards{display:flex;flex-direction:column;gap:26px;margin-top:50px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:34px;padding:32px 36px;display:flex;gap:30px;align-items:center}
+  .badge{flex:none;width:96px;height:96px;border-radius:30px;display:flex;align-items:center;justify-content:center;font-size:56px;font-weight:900}
+  .badge.ok{background:#3CCB8B22;color:var(--ok);border:2px solid var(--ok)}
+  .badge.no{background:#F0596B22;color:var(--no);border:2px solid var(--no)}
+  .card .t{font-size:38px;font-weight:800;line-height:1.15}
+  .card .s{font-size:29px;color:var(--muted);margin-top:8px;line-height:1.25}
+  .note{margin-top:30px;font-size:27px;color:var(--muted)}
+
+  /* S4 flow */
+  .flow{position:relative;margin-top:36px}
+  .node{position:relative;display:flex;align-items:center;gap:30px;background:var(--card);border:1px solid var(--line);border-radius:30px;padding:22px 30px;height:150px;margin-bottom:46px}
+  .node .ic{flex:none;width:100px;height:100px;border-radius:26px;display:flex;align-items:center;justify-content:center;font-size:58px;background:#ffffff10}
+  .node .t{font-size:40px;font-weight:850}
+  .node .s{font-size:28px;color:var(--muted);margin-top:4px}
+  .node.key{border:2px solid var(--accent);animation-name:up}
+  .wire{position:absolute;left:79px;width:6px;height:46px;background:#ffffff22;overflow:hidden;border-radius:4px}
+  .wire b{position:absolute;left:0;width:6px;height:22px;border-radius:4px;background:var(--gold);animation:travel 1s linear infinite}
+  .tag{position:absolute;right:26px;top:-18px;background:var(--accent);color:#1a1210;font-weight:900;font-size:24px;padding:6px 16px;border-radius:20px}
+
+  /* S5 */
+  .clock{width:420px;height:420px;border-radius:50%;margin:40px auto 0;position:relative;background:radial-gradient(circle,#1F2742 0,#151B2E 70%);border:6px solid #ffffff22}
+  .clock .tick{position:absolute;left:50%;top:14px;width:6px;height:30px;margin-left:-3px;background:#ffffff55;transform-origin:3px 196px;border-radius:3px}
+  .hand{position:absolute;left:50%;bottom:50%;transform-origin:50% 100%;border-radius:8px}
+  .hand.h{width:14px;height:110px;margin-left:-7px;background:var(--ink)}
+  .hand.m{width:8px;height:170px;margin-left:-4px;background:var(--accent)}
+  .clock .c{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px;border-radius:50%;background:var(--gold)}
+  .term{margin-top:56px;background:#0A0D17;border:1px solid var(--line);border-radius:28px;overflow:hidden;font-family:"DejaVu Sans Mono",monospace}
+  .term .hd{display:flex;gap:12px;padding:20px 24px;background:#141A2C}
+  .term .hd i{width:18px;height:18px;border-radius:50%;background:#ffffff33}
+  .term .bd{padding:30px 34px;font-size:32px;line-height:1.45;min-height:230px;white-space:pre-wrap}
+  .cursor{display:inline-block;width:18px;height:36px;background:var(--accent);vertical-align:middle;animation:blink 1s steps(1) infinite}
+  .pill{display:inline-block;margin-top:34px;padding:16px 30px;border-radius:40px;background:#3CCB8B22;border:2px solid var(--ok);color:var(--ok);font-weight:800;font-size:32px}
+
+  /* S6 security */
+  .shield{position:absolute;right:80px;top:240px;width:130px;height:150px}
+  .sec{display:flex;flex-direction:column;gap:18px;margin-top:36px}
+  .si{display:flex;gap:26px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:28px;padding:24px 28px;transition:none}
+  .si .n{flex:none;width:72px;height:72px;border-radius:22px;background:var(--accent);color:#1a1210;font-weight:900;font-size:40px;display:flex;align-items:center;justify-content:center}
+  .si .t{font-size:35px;font-weight:850}
+  .si .s{font-size:27px;color:var(--muted);margin-top:6px;line-height:1.28}
+
+  /* S7 split */
+  .split{display:flex;gap:90px;margin-top:46px}
+  .col{flex:1;border-radius:36px;padding:36px 26px;background:var(--card);border:1px solid var(--line)}
+  .col .ic{font-size:90px}
+  .col h3{font-size:46px;font-weight:900;margin:14px 0 6px}
+  .col .sub{font-size:26px;color:var(--muted);margin-bottom:24px}
+  .col ul{list-style:none;display:flex;flex-direction:column;gap:20px}
+  .col li{font-size:29px;line-height:1.25;padding-left:44px;position:relative}
+  .col li:before{content:"✓";position:absolute;left:0;color:var(--ok);font-weight:900}
+  .col li.w:before{content:"!";color:var(--gold);left:10px}
+  .vs{position:absolute;left:50%;top:520px;width:84px;height:84px;margin-left:-42px;font-size:32px!important;border-radius:50%;background:var(--accent);color:#1a1210;font-weight:900;font-size:40px;display:flex;align-items:center;justify-content:center;z-index:3}
+
+  /* S8 dashboard */
+  .dash{margin-top:40px;background:linear-gradient(170deg,#1D2541,#141A2E);border:1px solid var(--line);border-radius:44px;padding:44px}
+  .dash .lbl{font-size:30px;color:var(--muted);font-weight:600}
+  .dash .big{font-size:104px;font-weight:900;letter-spacing:-2px}
+  .delta{display:inline-block;font-size:30px;font-weight:800;color:var(--ok);background:#3CCB8B22;padding:8px 18px;border-radius:20px}
+  .acc-row{display:flex;align-items:center;gap:22px;margin-top:26px}
+  .acc-row .nm{width:250px;font-size:30px;font-weight:700}
+  .acc-row .tr{flex:1;height:26px;border-radius:14px;background:#ffffff14;overflow:hidden}
+  .acc-row .tr i{display:block;height:100%;border-radius:14px;transform-origin:left;animation:grow2 1s cubic-bezier(.2,.9,.25,1) both;animation-delay:var(--d)}
+  @keyframes grow2{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  .acc-row .v{width:210px;text-align:right;font-size:30px;font-weight:800}
+  .dgrid{display:flex;gap:30px;margin-top:36px;align-items:center}
+  .legend{display:flex;flex-direction:column;gap:14px;font-size:28px}
+  .legend b{display:inline-block;width:22px;height:22px;border-radius:6px;margin-right:14px;vertical-align:-3px}
+  .ilus{margin-top:22px;font-size:24px;color:var(--muted);text-align:right}
+
+  /* S9 */
+  .cta-big{font-size:110px;font-weight:950;line-height:1;letter-spacing:-3px}
+  .comment{margin-top:60px;display:flex;align-items:center;gap:26px;background:#fff;color:#111;border-radius:60px;padding:26px 36px;width:880px;box-shadow:0 30px 70px #0009}
+  .comment .av{width:80px;height:80px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--gold))}
+  .comment .tx{font-size:44px;font-weight:800}
+  .btns{display:flex;gap:30px;margin-top:60px}
+  .btn{flex:1;border-radius:34px;padding:34px;text-align:center;font-size:36px;font-weight:850;background:var(--card);border:2px solid var(--line)}
+  .btn .ic{font-size:80px;display:block;margin-bottom:10px}
+  .tap{position:absolute;width:110px;height:110px;border-radius:50%;border:6px solid #fff;opacity:0}
+  @keyframes tap{0%{opacity:0;transform:scale(1.6)}30%{opacity:1;transform:scale(1)}60%{opacity:1;transform:scale(.85)}100%{opacity:0;transform:scale(1.3)}}
+
+  /* captions */
+  #cap{position:absolute;left:70px;right:170px;bottom:330px;z-index:60;text-align:left}
+  #cap span{display:inline;font-size:40px;font-weight:800;line-height:1.5;background:#000000B0;color:#fff;padding:6px 14px;border-radius:12px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+  #cap em{font-style:normal;color:var(--gold)}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="grid"></div>
+  <div id="top">
+    <div id="bar"><div id="barFill"></div></div>
+    <div id="chip"><span class="dot"></span>Claude + Open Finance</div>
+    <div id="counter"></div>
+  </div>
+
+  <!-- S1 HOOK 0-6 -->
+  <section class="scene" data-s="0" data-e="6">
+    <h1 class="a up" style="--d:.1s">Conta num banco.<br>Cartão no outro.<br><span class="acc">Investimento</span> no terceiro.</h1>
+    <div class="tiles">
+      <div class="tile a pop" style="--d:.6s;left:20px;top:30px;background:#6C4BD8"><div class="in" style="--r:-6deg"><div class="ic">🏦</div>Banco A</div></div>
+      <div class="tile a pop" style="--d:.9s;left:300px;top:90px;background:#E0663F"><div class="in" style="--r:5deg;animation-delay:.4s"><div class="ic">💳</div>Cartão B</div></div>
+      <div class="tile a pop" style="--d:1.2s;left:640px;top:10px;background:#1E9E73"><div class="in" style="--r:-4deg;animation-delay:.8s"><div class="ic">📈</div>Corretora</div></div>
+      <div class="tile a pop" style="--d:1.5s;left:110px;top:300px;background:#2F6FDE"><div class="in" style="--r:6deg;animation-delay:1.1s"><div class="ic">🐷</div>Poupança</div></div>
+      <div class="tile a pop" style="--d:1.8s;left:520px;top:320px;background:#C93C67"><div class="in" style="--r:-5deg;animation-delay:.2s"><div class="ic">📱</div>App D</div></div>
+    </div>
+    <div class="poll a pop" style="--d:2.6s">
+      <div class="q">Quantos apps de banco você abre? 🤔</div>
+      <div class="opts">
+        <div class="o"><div class="f" id="pollA"></div><span>1 ou 2</span></div>
+        <div class="o"><div class="f" id="pollB"></div><span>3 ou mais</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- S2 PROMISE 6-11 -->
+  <section class="scene" data-s="6" data-e="11">
+    <h1 class="a up" style="--d:6.1s">E se o <span class="acc">Claude</span> juntasse tudo…<br><span class="hl">sozinho, todo dia?</span></h1>
+    <div class="merge">
+      <div class="mini" id="m0" style="background:#6C4BD8">🏦</div>
+      <div class="mini" id="m1" style="background:#E0663F">💳</div>
+      <div class="mini" id="m2" style="background:#1E9E73">📈</div>
+      <div class="mini" id="m3" style="background:#2F6FDE">🐷</div>
+      <div class="mini" id="m4" style="background:#C93C67">📱</div>
+      <div class="hub a zoom" style="--d:8.2s">
+        <div class="lbl">Tudo em um lugar</div>
+        <div class="val" id="hubVal">R$ 0</div>
+        <div class="bars">
+          <i style="height:40%;animation:grow .6s 8.6s both"></i><i style="height:70%;animation:grow .6s 8.7s both"></i>
+          <i style="height:55%;animation:grow .6s 8.8s both"></i><i style="height:90%;animation:grow .6s 8.9s both;background:var(--gold)"></i>
+          <i style="height:65%;animation:grow .6s 9.0s both"></i><i style="height:80%;animation:grow .6s 9.1s both"></i>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- S3 EXISTS? 11-22 -->
+  <section class="scene" data-s="11" data-e="22">
+    <h2 class="a up" style="--d:11.1s">Isso já existe <span class="acc">pronto</span> no Claude?</h2>
+    <div class="cards">
+      <div class="card a left" style="--d:12.2s"><div class="badge no">✕</div><div><div class="t">Conector oficial de Open Finance Brasil</div><div class="s">Não encontrei — nem da Anthropic, nem da Pluggy.</div></div></div>
+      <div class="card a left" style="--d:14.4s"><div class="badge ok">✓</div><div><div class="t">Conectores de finanças no diretório</div><div class="s">Ex.: Era, PocketSmith — feitos por terceiros, foco fora do Brasil.</div></div></div>
+      <div class="card a left" style="--d:16.6s"><div class="badge ok">✓</div><div><div class="t">MCPs da comunidade para a Pluggy</div><div class="s">É a “tomada” que liga seus bancos brasileiros ao Claude.</div></div></div>
+      <div class="card a left" style="--d:18.8s"><div class="badge ok">✓</div><div><div class="t">Tarefas agendadas na nuvem</div><div class="s">Claude Code roda sozinho, mesmo com o PC desligado.</div></div></div>
+    </div>
+    <div class="note a fade" style="--d:20s">Pesquisa feita em dezembro/2026.</div>
+  </section>
+
+  <!-- S4 FLOW 22-34 -->
+  <section class="scene" data-s="22" data-e="34">
+    <h2 class="a up" style="--d:22.1s">Como os dados <span class="gold">viajam</span></h2>
+    <div class="flow">
+      <div class="node a up" style="--d:23.0s"><div class="ic">🏦</div><div><div class="t">Seus bancos</div><div class="s">contas, cartões, investimentos</div></div></div>
+      <div class="wire a fade" style="--d:24.4s;top:150px"><b></b></div>
+      <div class="node a up key" style="--d:24.6s"><span class="tag">VOCÊ AUTORIZA</span><div class="ic">🤝</div><div><div class="t">Open Finance</div><div class="s">consentimento regulado pelo Banco Central</div></div></div>
+      <div class="wire a fade" style="--d:26.0s;top:346px"><b></b></div>
+      <div class="node a up" style="--d:26.2s"><div class="ic">🔌</div><div><div class="t">Pluggy</div><div class="s">agregador: uma API para vários bancos</div></div></div>
+      <div class="wire a fade" style="--d:27.6s;top:542px"><b></b></div>
+      <div class="node a up" style="--d:27.8s"><div class="ic">🧩</div><div><div class="t">Servidor MCP</div><div class="s">ferramentas de leitura: saldo e extrato</div></div></div>
+      <div class="wire a fade" style="--d:29.2s;top:738px"><b></b></div>
+      <div class="node a up" style="--d:29.4s"><div class="ic">✳️</div><div><div class="t">Claude</div><div class="s">soma, categoriza, compara</div></div></div>
+      <div class="wire a fade" style="--d:30.8s;top:934px"><b></b></div>
+      <div class="node a up key" style="--d:31.0s"><div class="ic">📊</div><div><div class="t">Seu dashboard</div><div class="s">visão consolidada, atualizada todo dia</div></div></div>
+    </div>
+  </section>
+
+  <!-- S5 SCHEDULE 34-42 -->
+  <section class="scene" data-s="34" data-e="42">
+    <h2 class="a up" style="--d:34.1s">Uma vez por dia.<br><span class="acc">Sem você apertar nada.</span></h2>
+    <div class="clock a pop" style="--d:34.6s" id="clock">
+      <div class="hand h" id="hh"></div><div class="hand m" id="mh"></div><div class="c"></div>
+    </div>
+    <div class="term a up" style="--d:35.6s">
+      <div class="hd"><i></i><i></i><i></i></div>
+      <div class="bd"><span class="acc">&gt; </span><span id="typed"></span><span class="cursor"></span></div>
+    </div>
+    <div style="text-align:center"><div class="pill a pop" style="--d:40.2s">✓ Tarefa agendada · todo dia 07:00</div></div>
+  </section>
+
+  <!-- S6 SECURITY 42-62 -->
+  <section class="scene" data-s="42" data-e="62">
+    <h2 class="a up" style="--d:42.1s">Agora a parte que<br>importa: <span class="acc">segurança</span></h2>
+    <svg class="shield a pop" style="--d:42.6s" viewBox="0 0 100 115"><path d="M50 4 L92 20 V55 C92 82 73 101 50 111 C27 101 8 82 8 55 V20 Z" fill="#E07A5522" stroke="#E07A55" stroke-width="5"/>
+      <path d="M30 57 L45 72 L72 42" fill="none" stroke="#3CCB8B" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="70" stroke-dashoffset="70" style="animation:draw .6s 43.2s both"/></svg>
+    <div class="sec">
+      <div class="si a right" data-on="44" style="--d:44s"><div class="n">1</div><div><div class="t">Consentimento Open Finance</div><div class="s">Você autoriza no app do banco e revoga quando quiser. Sua senha do banco não passa pelo Claude.</div></div></div>
+      <div class="si a right" data-on="47" style="--d:47s"><div class="n">2</div><div><div class="t">Somente leitura</div><div class="s">O MCP só consulta saldo e extrato. Nada de Pix, nada de transferência.</div></div></div>
+      <div class="si a right" data-on="50" style="--d:50s"><div class="n">3</div><div><div class="t">Chaves fora do código</div><div class="s">As credenciais da Pluggy ficam como segredo do ambiente. Nunca no chat, nunca no GitHub.</div></div></div>
+      <div class="si a right" data-on="53" style="--d:53s"><div class="n">4</div><div><div class="t">Rede fechada</div><div class="s">O ambiente na nuvem só conversa com os endereços que você liberar.</div></div></div>
+      <div class="si a right" data-on="56" style="--d:56s"><div class="n">5</div><div><div class="t">Dashboard privado</div><div class="s">Nasce visível só para você. Compartilhar é decisão sua.</div></div></div>
+      <div class="si a right" data-on="59" style="--d:59s"><div class="n">6</div><div><div class="t">Código conferido</div><div class="s">MCP da comunidade? Leia o código e fixe a versão antes de usar.</div></div></div>
+    </div>
+  </section>
+
+  <!-- S7 CLOUD vs WINDOWS 62-71 -->
+  <section class="scene" data-s="62" data-e="71">
+    <h2 class="a up" style="--d:62.1s">Nuvem ou Windows?</h2>
+    <div class="split">
+      <div class="col a left" style="--d:62.8s">
+        <div class="ic">☁️</div><h3>Nuvem</h3><div class="sub">Claude Code · tarefa agendada</div>
+        <ul>
+          <li class="a fade" style="--d:63.8s">Roda com o PC desligado</li>
+          <li class="a fade" style="--d:64.6s">Segredos guardados no ambiente</li>
+          <li class="a fade" style="--d:65.4s">Rede só com hosts liberados</li>
+          <li class="w a fade" style="--d:66.2s">Intervalo mínimo de 1 hora</li>
+        </ul>
+      </div>
+      <div class="col a right" style="--d:63.2s">
+        <div class="ic">🪟</div><h3>Windows</h3><div class="sub">Claude Desktop · tarefa local</div>
+        <ul>
+          <li class="a fade" style="--d:67.0s">Acessa arquivos do seu PC</li>
+          <li class="a fade" style="--d:67.8s">Chaves no cofre de credenciais do Windows</li>
+          <li class="a fade" style="--d:68.6s">Disco protegido com BitLocker</li>
+          <li class="w a fade" style="--d:69.4s">PC e app precisam estar ligados</li>
+        </ul>
+      </div>
+    </div>
+    <div class="vs a zoom" style="--d:63.6s">VS</div>
+  </section>
+
+  <!-- S8 DASHBOARD 71-80 -->
+  <section class="scene" data-s="71" data-e="80">
+    <h2 class="a up" style="--d:71.1s">O resultado: <span class="ok">tudo numa tela</span></h2>
+    <div class="dash a up" style="--d:71.6s">
+      <div class="lbl">Patrimônio consolidado · hoje 07:00</div>
+      <div class="big" id="total">R$ 0</div>
+      <div class="delta a pop" style="--d:74s">▲ 3,2% no mês</div>
+      <div class="acc-row"><div class="nm">🏦 Banco A</div><div class="tr"><i style="--d:72.6s;width:62%;background:#6C4BD8"></i></div><div class="v">R$ 18.240</div></div>
+      <div class="acc-row"><div class="nm">📈 Corretora</div><div class="tr"><i style="--d:72.9s;width:78%;background:#1E9E73"></i></div><div class="v">R$ 22.910</div></div>
+      <div class="acc-row"><div class="nm">🐷 Poupança</div><div class="tr"><i style="--d:73.2s;width:30%;background:#2F6FDE"></i></div><div class="v">R$ 9.480</div></div>
+      <div class="acc-row"><div class="nm">💳 Cartão B</div><div class="tr"><i style="--d:73.5s;width:14%;background:#F0596B"></i></div><div class="v" style="color:var(--no)">−R$ 1.898</div></div>
+      <div class="dgrid">
+        <svg width="260" height="260" viewBox="0 0 42 42" style="transform:rotate(-90deg)">
+          <circle cx="21" cy="21" r="15.9" fill="none" stroke="#ffffff14" stroke-width="6"/>
+          <circle cx="21" cy="21" r="15.9" fill="none" stroke="#E07A55" stroke-width="6" stroke-dasharray="38 62" stroke-dashoffset="0" pathLength="100" style="animation:fade .8s 74.4s both"/>
+          <circle cx="21" cy="21" r="15.9" fill="none" stroke="#F2C14E" stroke-width="6" stroke-dasharray="24 76" stroke-dashoffset="-38" pathLength="100" style="animation:fade .8s 74.8s both"/>
+          <circle cx="21" cy="21" r="15.9" fill="none" stroke="#6EA8FF" stroke-width="6" stroke-dasharray="20 80" stroke-dashoffset="-62" pathLength="100" style="animation:fade .8s 75.2s both"/>
+          <circle cx="21" cy="21" r="15.9" fill="none" stroke="#3CCB8B" stroke-width="6" stroke-dasharray="18 82" stroke-dashoffset="-82" pathLength="100" style="animation:fade .8s 75.6s both"/>
+        </svg>
+        <div class="legend a fade" style="--d:74.6s">
+          <div style="font-weight:800;font-size:30px;margin-bottom:6px">Gastos do mês</div>
+          <div><b style="background:#E07A55"></b>Moradia 38%</div>
+          <div><b style="background:#F2C14E"></b>Mercado 24%</div>
+          <div><b style="background:#6EA8FF"></b>Transporte 20%</div>
+          <div><b style="background:#3CCB8B"></b>Lazer 18%</div>
+        </div>
+      </div>
+      <div class="ilus">valores ilustrativos</div>
+    </div>
+  </section>
+
+  <!-- S9 CTA 80-88 -->
+  <section class="scene" data-s="80" data-e="88">
+    <div class="cta-big a zoom" style="--d:80.1s">Quer o<br><span class="acc">passo a passo?</span></div>
+    <div class="comment a up" style="--d:81.0s"><div class="av"></div><div class="tx" id="cmt"></div></div>
+    <div class="btns">
+      <div class="btn a pop" style="--d:83.6s"><span class="ic">🔖</span>Salva pra montar o seu</div>
+      <div class="btn a pop" style="--d:84.2s"><span class="ic">📤</span>Manda pra quem tem 5 apps de banco</div>
+    </div>
+    <div class="tap" style="left:230px;top:1290px;animation:tap .9s 84.9s both"></div>
+    <div class="tap" style="left:700px;top:1290px;animation:tap .9s 85.9s both"></div>
+  </section>
+
+  <div id="cap"></div>
+</div>
+
+<script>
+const DUR = 88;
+const scenes=[...document.querySelectorAll('.scene')].map(el=>({el,s:+el.dataset.s,e:+el.dataset.e}));
+// legendas (queimadas no vídeo) — mesmo texto do roteiro, resumido
+const caps=[
+ [0.2,3.0,'Suas finanças espalhadas em <em>vários apps</em>?'],
+ [3.0,6.0,'Você nunca sabe o <em>total</em> de verdade.'],
+ [6.0,11.0,'Coloquei o Claude pra <em>juntar tudo</em>, todo dia.'],
+ [11.0,16.5,'Já existe pronto? <em>Conector oficial</em> pro Brasil… ainda não.'],
+ [16.5,22.0,'Mas dá pra montar com <em>Pluggy + MCP</em> + tarefa agendada.'],
+ [22.0,28.0,'Você autoriza pelo <em>Open Finance</em>. A Pluggy junta os bancos.'],
+ [28.0,34.0,'O MCP entrega pro Claude, que monta o <em>dashboard</em>.'],
+ [34.0,42.0,'Todo dia às 7h, <em>na nuvem</em>, sem você fazer nada.'],
+ [42.0,47.0,'Segurança: consentimento que você <em>revoga</em> quando quiser.'],
+ [47.0,50.0,'Somente <em>leitura</em>. Nada de Pix.'],
+ [50.0,53.0,'Chaves como <em>segredo</em>, nunca no código.'],
+ [53.0,56.0,'Rede fechada: só o que você <em>liberar</em>.'],
+ [56.0,59.0,'Dashboard <em>privado</em>.'],
+ [59.0,62.0,'MCP da comunidade? <em>Leia o código</em>.'],
+ [62.0,66.5,'Nuvem: roda com o <em>PC desligado</em>.'],
+ [66.5,71.0,'Windows: arquivos locais, mas o <em>PC ligado</em>.'],
+ [71.0,80.0,'Resultado: <em>tudo numa tela</em>, atualizado todo dia.'],
+ [80.0,88.0,'Comenta <em>PLUGGY</em> que eu te mando o passo a passo.'],
+];
+const ease=x=>1-Math.pow(1-Math.min(Math.max(x,0),1),3);
+const brl=v=>'R$ '+Math.round(v).toLocaleString('pt-BR');
+const cmd='todo dia às 7h: sincronize minhas contas via Pluggy e atualize meu dashboard';
+const minis=[[-330,-280],[300,-300],[-360,180],[330,200],[0,330]];
+
+window.seek=function(t){
+  document.getAnimations().forEach(a=>{a.pause();a.currentTime=t*1000;});
+  scenes.forEach(({el,s,e})=>{
+    const f=0.35; let o=0;
+    if(t>=s-0.01&&t<=e){o=Math.min(1,(t-s)/f+ (s===0?1:0), (e-t)/f); if(e===DUR) o=Math.min(1,(t-s)/f+(s===0?1:0));}
+    el.style.opacity=Math.max(0,Math.min(1,o)); el.style.visibility=o>0?'visible':'hidden';
+    el.style.transform=`scale(${1+0.04*(1-Math.min(1,o))})`;
+  });
+  document.getElementById('barFill').style.width=(t/DUR*100)+'%';
+  const sc=scenes.findIndex(x=>t>=x.s&&t<x.e); document.getElementById('counter').textContent=(sc+1)+'/'+scenes.length;
+  // poll
+  const p=ease((t-4.2)/1.2); pollA.style.width=(22*p)+'%'; pollB.style.width=(78*p)+'%';
+  // S2 minis fly into hub
+  minis.forEach(([x,y],i)=>{const m=document.getElementById('m'+i); const k=ease((t-7.0-i*0.12)/1.1);
+    const cx=465,cy=305; m.style.left=(cx+x*(1-k))+'px'; m.style.top=(cy+y*(1-k))+'px';
+    m.style.opacity= t<6.3?0:(1-Math.max(0,(t-8.3)/0.3)); m.style.transform=`scale(${1-0.5*k}) rotate(${(1-k)*(i%2?20:-20)}deg)`;});
+  hubVal.textContent=brl(48732*ease((t-8.6)/1.6));
+  // S5 clock + typing
+  const ck=ease((t-35)/3.2); const mins=ck*(60*7) ; // spin from 00:00 to 07:00
+  mh.style.transform=`rotate(${mins*6}deg)`; hh.style.transform=`rotate(${mins*0.5}deg)`;
+  const n=Math.floor(Math.max(0,(t-36.2))*24); typed.textContent=cmd.slice(0,n);
+  // S6 highlight current item
+  document.querySelectorAll('.si').forEach(el=>{const on=+el.dataset.on; const cur=t>=on&&t<on+3;
+    el.style.borderColor=cur?'#E07A55':''; el.style.background=cur?'#26203A':'';
+    if(t>=on+3) el.style.opacity=0.55; else el.style.opacity='';});
+  // S8 total
+  total.textContent=brl(48732*ease((t-72)/2));
+  // S9 comment typing
+  const c='PLUGGY'; cmt.textContent=c.slice(0,Math.floor(Math.max(0,t-81.8)*5)) + (t>81 && t<83.5 && Math.floor(t*2)%2? '|':'');
+  // captions
+  const cp=caps.find(c=>t>=c[0]&&t<c[1]); document.getElementById('cap').innerHTML=cp?'<span>'+cp[2]+'</span>':'';
+};
+seek(0);
+// preview mode: open with ?play to watch in a browser
+if(location.search.includes('play')){const t0=performance.now();(function loop(){const t=((performance.now()-t0)/1000)%DUR;seek(t);requestAnimationFrame(loop)})();}
+</script>
+</body>
+</html>
