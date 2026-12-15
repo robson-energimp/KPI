@@ -1,5 +1,5 @@
-"""Trilha original "old money / bar de whisky": jazz lento com contrabaixo, piano elétrico,
-vassourinhas e chiado de vinil. Tudo sintetizado aqui, sem samples de terceiros (sem risco de direitos autorais).
+"""Trilha original "old money / bar de whisky": piano de jazz lento com contrabaixo suave
+(sem chiado, sem bateria). Tudo sintetizado aqui, sem samples de terceiros (sem risco de direitos autorais).
 Uso: python3 music.py <duracao_segundos> <saida.wav>
 """
 import sys, wave
@@ -81,42 +81,60 @@ def swing_t(bar_t, beat, half):
 
 bar_len = 4 * BEAT
 nbars = int(DUR / bar_len) + 1
+def piano(m, dur, vel=1.0):
+    """piano acústico por síntese aditiva (parciais levemente desafinadas, agudos decaem mais rápido)"""
+    f = hz(m); n = int((dur + 1.8) * SR); t = np.arange(n) / SR
+    s = np.zeros(n)
+    for k in range(1, 9):
+        fk = f * k * (1 + 0.0004 * k * k)
+        if fk > 9000: break
+        s += (0.9 / k ** 1.3) * np.sin(2 * np.pi * fk * t + k) * np.exp(-t * (0.8 + 0.55 * k) * (f / 260) ** 0.35)
+    env = np.minimum(1, t / 0.004) * (0.75 * np.exp(-t * 0.9) + 0.25 * np.exp(-t * 0.25))
+    rel = np.clip((dur + 0.35 - t) / 0.35, 0, 1)
+    return lp(s * env * rel, 2500 + 3500 * vel) * vel
+
+SCALE = [[62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81],   # Dm9 (ré dórico)
+         [62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81],   # G13
+         [62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81],   # Cmaj9
+         [61, 64, 65, 67, 69, 70, 73, 74, 76, 77, 79, 82]]   # A7(b9)
+RHYTHMS = [[(0, 0), (0, 1), (1, 1), (2, 0), (3, 0)], [(0, 1), (1, 1), (2, 0), (2, 1), (3, 1)],
+           [(0, 0), (1, 0), (1, 1), (2, 1)], [(0, 0), (0, 1), (1, 0), (2, 0), (2, 1), (3, 0)]]
+mel_rng = np.random.default_rng(23)
+note = 74
 for b in range(nbars):
     t0 = b * bar_len
     ch = CHORDS[b % 4]
-    intro = b < 2  # 2 compassos só de piano e vinil
-    # piano: acorde no 1 e antecipação no "e" do 2 (comping)
-    v = 0.55 if intro else 0.42
+    intro = b < 2
+    # mão esquerda: acorde no 1 (e antecipação no "e" do 2 a cada 2 compassos)
     for k, m in enumerate(ch):
-        strum = k * 0.012
-        add(rhodes(m, BEAT * 1.4, v), t0 + strum, 0.34, -0.25 + k * 0.05)
+        add(piano(m, BEAT * 1.6, 0.5), t0 + k * 0.015, 0.30, -0.3 + k * 0.08)
         if not intro and b % 2 == 1:
-            add(rhodes(m, BEAT * 0.9, v * 0.7), swing_t(t0, 1, True) + strum, 0.3, -0.2 + k * 0.05)
-    if b % 8 == 7 and not intro:  # pequeno floreio melódico no fim de cada frase
-        for j, m in enumerate([ch[-1] + 12, ch[-2] + 12, ch[-1] + 10]):
-            add(rhodes(m, BEAT * 0.6, 0.5), swing_t(t0, 2 + j // 2, j % 2 == 1), 0.16, 0.3)
+            add(piano(m, BEAT * 0.8, 0.38), swing_t(t0, 1, True) + k * 0.012, 0.26, -0.3 + k * 0.08)
+    # mão direita: melodia em frases de 4 compassos (respira no 4º)
+    if b >= 1:
+        phrase_pos = b % 4
+        rhythm = RHYTHMS[mel_rng.integers(len(RHYTHMS))]
+        if phrase_pos == 3:
+            rhythm = rhythm[:2]
+        sc = SCALE[b % 4]
+        tones = [m + 12 for m in ch]
+        for i, (beat, half) in enumerate(rhythm):
+            if i == 0:  # nota forte = nota do acorde mais próxima
+                note = min(tones, key=lambda x: abs(x - note))
+            else:      # depois anda por graus da escala
+                j = min(range(len(sc)), key=lambda x: abs(sc[x] - note))
+                j = int(np.clip(j + mel_rng.choice([-2, -1, -1, 1, 1, 2]), 0, len(sc) - 1))
+                note = sc[j]
+            nxt = rhythm[i + 1] if i + 1 < len(rhythm) else (4, 0)
+            d = (nxt[0] + (SWING if nxt[1] else 0)) - (beat + (SWING if half else 0))
+            vel = 0.85 if not half else 0.65
+            add(piano(note, BEAT * d * 0.95, vel), swing_t(t0, beat, half) + mel_rng.normal(0, 0.008), 0.42, 0.15)
     if intro:
         continue
+    # contrabaixo bem suave por baixo
     line = (BASS_B if (b // 8) % 2 else BASS)[b % 4]
     for beat, m in enumerate(line):
-        add(upright(m, BEAT * 0.95, 0.9 if beat == 0 else 0.75), t0 + beat * BEAT + rng.normal(0, 0.006), 0.5, 0.05)
-    # bateria com vassourinha: ride "ding, ding-da-ding", swish no 2 e 4, bumbo bem baixo
-    for beat in range(4):
-        add(ride(0.9 if beat % 2 else 0.7), t0 + beat * BEAT, 1.0, 0.35)
-        if beat % 2 == 1:
-            add(ride(0.5), swing_t(t0, beat, True), 1.0, 0.35)
-            add(brush(vel=1.0), t0 + beat * BEAT - 0.05, 1.0, -0.3)
-        else:
-            add(brush(0.5, 0.45), t0 + beat * BEAT, 1.0, -0.3)
-            add(kick(0.6), t0 + beat * BEAT, 1.0, 0.0)
-
-# vinil: chiado + estalos
-hiss = lp(hp(rng.standard_normal(N), 800), 6000) * 0.006
-clicks = np.zeros(N)
-pos = rng.integers(0, N, int(DUR * 6))
-clicks[pos] = rng.uniform(-0.25, 0.25, len(pos))
-clicks = bp(clicks, 1000, 8000) * 0.6
-L += hiss + clicks; R += hiss + clicks
+        add(upright(m, BEAT * 0.95, 0.85 if beat == 0 else 0.7), t0 + beat * BEAT + rng.normal(0, 0.006), 0.32, 0.0)
 
 # sala: reverb curto (convolução com ruído decaindo)
 ir_n = int(1.6 * SR); it = np.arange(ir_n) / SR
