@@ -289,9 +289,9 @@
         <div class="ic">🪟</div><h3>Windows</h3><div class="sub">Claude Desktop · tarefa local</div>
         <ul>
           <li class="a fade" style="--d:67.0s">Acessa arquivos do seu PC</li>
-          <li class="a fade" style="--d:67.8s">Chaves no cofre de credenciais do Windows</li>
-          <li class="a fade" style="--d:68.6s">Disco protegido com BitLocker</li>
-          <li class="w a fade" style="--d:69.4s">PC e app precisam estar ligados</li>
+          <li class="w a fade" style="--d:67.8s">PC e app precisam estar ligados</li>
+          <li class="a fade" style="--d:68.6s">Chaves no cofre de credenciais do Windows</li>
+          <li class="a fade" style="--d:69.4s">Disco protegido com BitLocker</li>
         </ul>
       </div>
     </div>
@@ -406,6 +406,9 @@ window.seek=function(t){
   const cp=caps.find(c=>t>=c[0]&&t<c[1]); document.getElementById('cap').innerHTML=cp?'<span>'+cp[2]+'</span>':'';
 };
 seek(0);
+// compose mode: used when mixing with the talking-head video (captions come from the voice track)
+if(location.search.includes('compose')){const st=document.createElement('style');
+  st.textContent='#cap,#counter{display:none!important}#top{right:300px!important}';document.head.appendChild(st);}
 // preview mode: open with ?play to watch in a browser
 if(location.search.includes('play')){const t0=performance.now();(function loop(){const t=((performance.now()-t0)/1000)%DUR;seek(t);requestAnimationFrame(loop)})();}
 </script>
